@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this paper, Lean 4 formalization, or verification suite, please cite it as below."
+title: "Proportionality, Marginal Envy-Freeness, and Pareto Optimality for Satiating Submodular Goods"
+authors:
+  - family-names: "Houlberg"
+    given-names: "Anders"
+    affiliation: "Ainders Math Lab, Copenhagen, Denmark"
+    email: "anders@ainders.dk"
+    orcid: "https://orcid.org/0009-0001-5943-3957"
+version: "1.0.0"
+date-released: "2026-12-25"
+license: "MIT"

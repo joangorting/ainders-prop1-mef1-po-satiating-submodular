@@ -1,0 +1,636 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\K}{\mathbb{K}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Ne}{N_e}
+\newcommand{\Gpos}{G_i^{+}}
+\newcommand{\PO}{\mathrm{PO}}
+\newcommand{\MNW}{\mathrm{MNW}}
+\newcommand{\MEF}{\mathrm{MEF1}}
+\newcommand{\PROP}{\mathrm{PROP1}}
+\newcommand{\EF}{\mathrm{EF1}}
+
+\title{\textbf{Proportionality, Marginal Envy-Freeness,\\and Pareto Optimality for Satiating Submodular Goods}}
+
+\author{Anders Houlberg\\
+\small Ainders Math Lab, Copenhagen, Denmark\\
+\small \texttt{anders@ainders.dk} \quad ORCID: \texttt{0009-0001-5943-3957}}
+
+\date{December 25, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Andersen, Caragiannis, Ipsen, and S{\o}ltoft (AAAI~2026; \texttt{arXiv:2508.12453v1}) proved that Maximum Nash Welfare ($\MNW$) allocations satisfy proportionality up to one good ($\PROP$) and Pareto optimality ($\PO$) for \emph{monotone} submodular valuations, showed that $\PROP$ and $\PO$ are incompatible already for monotone XOS valuations, and posed as their first open problem whether $\PROP$ and $\PO$ remain compatible for \emph{satiating} (non-negative, possibly non-monotone) submodular goods.
+
+We resolve this open problem in the affirmative by proving that in \emph{every} complete allocation instance with satiating submodular goods over any linearly ordered field~$\K$ (in particular~$\Q$ or~$\R$), every complete-allocation $\MNW$ allocation is simultaneously Pareto-optimal ($\PO$), marginally envy-free up to one good ($\MEF$), and proportional up to one good ($\PROP$). Thus both $\MNW \Rightarrow \MEF$ and $\MEF \Rightarrow \PROP$ hold in full generality for satiating submodular valuations. A direct proof further yields strict and asymptotically tight bounds: whenever an agent~$i$ has at least one external good of strictly positive marginal value, there exists $g^* \notin A_i$ with $v_i(M) < n \cdot v_i(A_i \cup \{g^*\})$, tightening to $v_i(M) \le (n-1)\cdot v_i(A_i \cup \{g^*\})$ whenever $v_i(A_i)=0$.
+
+We also clarify two delicate technical points in the prior literature. First, while Caragiannis et al.\ (TEAC~2019, Theorem~3.5) printed $\MNW \Rightarrow \MEF + \PO$ without an explicit monotonicity hypothesis in Definition~C.2, its published proof fails for satiating valuations at both its positive-welfare ratio step (Theorem~\ref{thm:ratio-gap}) and its zero-welfare Algorithm~1 definition, which assigns empty bundles to zero-utility agents and can violate Pareto optimality (Theorem~\ref{thm:teac-alg1}). Our complete-allocation $\MNW$ formulation (matching Andersen et al., AAAI~2026) and positive-marginal filtering proof repair both gaps completely. Three further explicit witnesses establish sharpness: the monotone closure fails to preserve submodularity at $m=3$ (Theorem~\ref{thm:closure}); non-negativity ($v_i(S)\ge 0$) is strictly necessary for both $\MNW \Rightarrow \PROP$ and $\MNW \Rightarrow \MEF$ at $n=2, m=3$ (Theorem~\ref{thm:signed}); and even for strictly satiating submodular valuations, the unique $\MNW$ allocation can violate $\EF$ while satisfying $\PO$, $\MEF$, and $\PROP$ at $n=2, m=4$ (Theorem~\ref{thm:ef1sep}). On the computational side, we prove via a direct reduction from Simple Max-Cut (Proposition~\ref{prop:maxcut}) that computing any $\PROP + \PO$ allocation under polynomially evaluable succinct valuations (or value-oracle access) is NP-hard even for two agents with monotone submodular valuations. All 15 exported main theorems, boundary witnesses, and the Max-Cut reduction (Table~\ref{tab:leanmap}) are formalized from scratch in pure Lean~4.36.0 (zero external dependencies, zero \texttt{sorry}, zero \texttt{native\_decide}) and verified independently by three proof kernels (\texttt{Lean~4}/\texttt{leanchecker}, \texttt{nanoda\_bin}, and \texttt{con-ron}), complemented by an exact-rational Python auditor.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Fair allocation of indivisible goods seeks bundles that balance equity with economic efficiency. Among share-based fairness criteria, \emph{proportionality up to one good} ($\PROP$), introduced by Conitzer, Freeman, and Shah~\cite{conitzer2017}, requires every agent~$i$ to attain at least a $1/n$ fraction of their total value $v_i(M)$ either from their own bundle~$A_i$ or after adding a single good $g \notin A_i$. For additive valuations, every Maximum Nash Welfare ($\MNW$) allocation is simultaneously Pareto-optimal ($\PO$), envy-free up to one good ($\EF$), and therefore $\PROP$~\cite{caragiannis2019,conitzer2017}.
+
+Beyond additive preferences, combinatorial valuation hierarchies---especially submodular and XOS (fractionally subadditive) valuations~\cite{lehmann2006}---exhibit sharp fairness-efficiency trade-offs. Notably, Mackenzie and Suzuki~\cite{mackenzie2026} recently settled a major open problem negatively by showing that $\EF$ and $\PO$ are incompatible already for two agents with \emph{monotone} submodular valuations over eight goods, while Chandramouleeswaran and Nimbhorkar~\cite{chandramouleeswaran2026} established a six-good monotone submodular counterexample and showed that even $\alpha$-$\EF + \PO$ fails for $\alpha > 3/4$ on unweighted coverage valuations, further motivating weaker fairness notions such as $\MEF$ and $\PROP$. In parallel, fair division beyond monotonicity has been investigated for additive goods and chores~\cite{aziz2022} and for general non-monotone valuations in relation to equitability~\cite{barman2025}.
+
+Andersen, Caragiannis, Ipsen, and S{\o}ltoft~\cite{andersen2026aaai,andersen2025arxiv} introduced a systematic study of $\PROP$ for \emph{satiating goods}---non-negative valuation functions $v_i : 2^M \to \R_{\ge 0}$ with $v_i(\emptyset)=0$ whose marginal values $v_i(g \mid S) = v_i(S \cup \{g\}) - v_i(S)$ may be negative. Satiating submodular valuations model crowding, clutter, and diminishing returns past an optimal capacity, and are classical in combinatorial optimization (e.g., graph cut functions and unconstrained non-monotone submodular maximization~\cite{feige2011,krause2014}).
+
+Andersen et al.\ proved that $\EF \Rightarrow \PROP$ for satiating submodular goods and gave polynomial-time algorithms for computing $\PROP$ allocations for satiating subadditive and submodular goods. Regarding compatibility with Pareto optimality, however, their positive result was restricted to the \emph{monotone} case:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item For \emph{monotone submodular} goods, every $\MNW$ allocation is $\PROP$ and $\PO$ (AAAI-26 Theorem~16 and Corollary~17; full version~\cite{andersen2025arxiv} Theorem~17, Lemma~19, and Corollary~20).
+    \item For \emph{monotone XOS} goods, $\PROP$ and $\PO$ can be incompatible (AAAI-26 Theorem~18; full version Theorem~21, on $n=3$ agents and $m=7$ goods).
+\end{itemize}
+In Section~7 of both the arXiv full version and the AAAI-26 proceedings paper, they explicitly left the non-monotone submodular regime open as Open Problem~\#1:
+\begin{quote}
+\emph{``First, is $\PROP$ and Pareto-optimality compatible on allocation instances with satiating submodular goods?''}~\cite[Section~7, p.~16637]{andersen2026aaai}
+\end{quote}
+
+\subsection{Contributions}
+
+We settle Open Problem~\#1 affirmatively in full generality, repair two subtle proof gaps in the prior literature on $\MNW$ for submodular valuations, and establish exact boundary sharpness.
+
+\begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
+    \item \textbf{Complete-allocation $\MNW \Rightarrow \PO + \MEF + \PROP$ (Theorems~\ref{thm:po}--\ref{thm:direct} and Corollary~\ref{cor:compat}).}
+    For every $n \ge 1$, every finite set of goods~$M$, and every profile of satiating submodular valuations over any linearly ordered field~$\K$, a complete-allocation $\MNW$ allocation exists and every such allocation satisfies $\PO$ (Theorem~\ref{thm:po}), $\MEF$ (Theorem~\ref{thm:mef1}), and $\PROP$ (Theorems~\ref{thm:mef1-prop1} and~\ref{thm:direct}). In particular, $\PROP$, $\MEF$, and $\PO$ are always simultaneously compatible for satiating submodular goods (Corollary~\ref{cor:compat}), contrasting sharply with the impossibility of $\EF + \PO$ for monotone submodular goods~\cite{mackenzie2026}.
+    \item \textbf{Strict and asymptotically tight direct bounds (Theorem~\ref{thm:direct} and Remark~\ref{rem:tight}).}
+    For every agent~$i$ in an $\MNW$ allocation, either $v_i(M) \le v_i(A_i)$ (already proportional with no added good), or there exists $g^* \notin A_i$ with $v_i(A_i \cup \{g^*\}) > v_i(A_i)$ satisfying the \emph{strict} bound $v_i(M) < n \cdot v_i(A_i \cup \{g^*\})$, and moreover $v_i(M) \le (n-1)\cdot v_i(A_i \cup \{g^*\})$ whenever $v_i(A_i) = 0$. For every $n \ge 2$, both factors ($n-1$ and the asymptotic factor~$n$) are tight over $\Q$ or $\R$.
+    \item \textbf{Diagnosis and repair of the TEAC~2019 proof and Algorithm~1 gaps (Theorems~\ref{thm:teac-alg1} and~\ref{thm:ratio-gap}).}
+    Although Caragiannis et al.~\cite[Definition~C.2 \& Theorem~3.5]{caragiannis2019} stated $\MNW \Rightarrow \MEF + \PO$ without printing an explicit monotonicity assumption, we show that both halves of their framework break under non-monotone satiating valuations: their literal two-stage Algorithm~1 allocates all of~$M$ to a maximum-size feasible positive-agent subset~$S$ (setting $A_i=\emptyset$ for $i\notin S$) and can violate $\PO$ already at $n=m=2$ (Theorem~\ref{thm:teac-alg1}), and the standalone positive-welfare ratio inequality in their proof fails on the unique strictly positive-NW $\MNW$ allocation already at $n=2, m=3$ (Theorem~\ref{thm:ratio-gap}). Notably, Andersen et al.~\cite{andersen2026aaai,andersen2025arxiv} (co-authored by Caragiannis) likewise treat the prior result as monotone and state complete-allocation $\MNW$. Theorem~\ref{thm:mef1} provides a clean, division-free repair.
+    \item \textbf{Exact sharpness and boundary witnesses (Theorems~\ref{thm:closure}--\ref{thm:ef1sep}).}
+    We prove that the monotone closure $\bar{v}(S)=\max_{T\subseteq S} v(T)$ fails to preserve submodularity at $m=3$ (Theorem~\ref{thm:closure}); that non-negativity $v_i(S)\ge 0$ is strictly necessary for both $\MNW \Rightarrow \PROP$ and $\MNW \Rightarrow \MEF$ at $n=2, m=3$ while unconstrained signed submodular valuations admit no $\PROP$ allocation at all at $n=2, m=1$ (Theorem~\ref{thm:signed} and Proposition~\ref{prop:unconstrained}); and that a strictly satiating submodular instance at $n=2, m=4$ has a unique $\MNW$ allocation satisfying $\PO + \MEF + \PROP$ while violating $\EF$ (Theorem~\ref{thm:ef1sep}, extending~\cite[Example~C.3]{caragiannis2019} to strict non-monotonicity).
+    \item \textbf{NP-hardness of exact $\PROP + \PO$ computation (Proposition~\ref{prop:maxcut}).}
+    Addressing Open Problem~\#2 of~\cite[Section~7]{andersen2026aaai} for exact computation, we prove that even for $n=2$ agents with monotone submodular valuations on $m=2d+2$ goods, any $\PROP + \PO$ allocation recovers a maximum cut of an arbitrary $d$-vertex simple graph, establishing NP-hardness under polynomially evaluable succinct valuations or value-oracle access via Simple Max-Cut~\cite{garey1976}.
+    \item \textbf{Pure Lean~4.36.0 multi-kernel formalization (Section~\ref{sec:formal}).}
+    All 15 exported theorems (Table~\ref{tab:leanmap})---including exact $\MNW$ uniqueness/characterization for Theorems~\ref{thm:signed} and~\ref{thm:ef1sep}--\ref{thm:ratio-gap} and the Max-Cut reduction of Proposition~\ref{prop:maxcut}---are formalized from scratch in pure Lean~4.36.0 (\texttt{Init} only, zero external library dependencies), depend only on the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}, and are checked by three independent proof kernels: Lean~4.36.0 (\texttt{lake {-}{-}wfail build} and \texttt{leanchecker {-}{-}fresh}), \texttt{nanoda\_bin}, and \texttt{con-ron {-}{-}verified}.
+\end{enumerate}
+
+Table~\ref{tab:landscape} situates our results within the fair-division landscape.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Valuation Class & $\MNW \Rightarrow \PO$ & $\MNW \Rightarrow \MEF$ & $\MNW \Rightarrow \PROP$ & $\PROP + \PO$ \\
+\midrule
+Additive (non-negative) & Yes~\cite{caragiannis2019} & Yes ($\EF$)~\cite{caragiannis2019} & Yes~\cite{conitzer2017} & Yes \\
+Monotone submodular & Yes~\cite{caragiannis2019} & Yes~\cite{caragiannis2019} & Yes~\cite{andersen2026aaai} & Yes~\cite{andersen2026aaai} \\
+\textbf{Satiating submodular} & \textbf{Yes (Thm.~\ref{thm:po})} & \textbf{Yes (Thm.~\ref{thm:mef1})} & \textbf{Yes (Thms.~\ref{thm:mef1-prop1}, \ref{thm:direct})} & \textbf{Yes (Cor.~\ref{cor:compat})} \\
+Norm.\ signed subm.\ ($v(M)>0$) & --- & \textbf{No (Thm.~\ref{thm:signed})} & \textbf{No (Thm.~\ref{thm:signed})} & Open (non-$\MNW$) \\
+Signed subm.\ (unconstr.) & --- & \textbf{No (Thm.~\ref{thm:signed})} & \textbf{No (Prop.~\ref{prop:unconstrained})} & \textbf{No (Prop.~\ref{prop:unconstrained})} \\
+Monotone XOS & Yes & No (Rem.~\ref{rem:xos}) & No~\cite{andersen2026aaai} & No~\cite{andersen2026aaai} \\
+\bottomrule
+\end{tabular}
+\caption{Compatibility of complete-allocation $\MNW$, $\PO$, $\MEF$, and $\PROP$ across valuation classes (``Norm.'' denotes normalized, $v_i(\emptyset)=0$). Bold entries are proved and machine-checked in Lean~4.36.0 in this paper.}
+\label{tab:landscape}
+\end{table}
+
+\section{Preliminaries and Model}
+\label{sec:prelim}
+
+Throughout, let $\K$ be an arbitrary linearly ordered field (such as $\Q$ or $\R$), let $[n] = \{1,\dots,n\}$ be a non-empty set of $n \ge 1$ agents, and let $M$ be a finite set of $m \ge 0$ indivisible goods. For any bundle $S \subseteq M$ and valuation function $v_i : 2^M \to \K$, the \emph{marginal value} of a bundle $T \subseteq M$ given $S$ is
+\[
+v_i(T \mid S) \coloneqq v_i(T \cup S) - v_i(S),
+\]
+written $v_i(g \mid S) \coloneqq v_i(S \cup \{g\}) - v_i(S)$ for a single good $g \in M$.
+
+\begin{definition}[Satiating Submodular Valuation~\cite{andersen2026aaai}]
+A valuation function $v_i : 2^M \to \K$ is \emph{submodular} if for all $S, T \subseteq M$,
+\[
+v_i(S \cup T) + v_i(S \cap T) \le v_i(S) + v_i(T).
+\]
+It is \emph{satiating submodular} if it is normalized ($v_i(\emptyset)=0$), non-negative ($v_i(S) \ge 0$ for all $S \subseteq M$), and submodular. Marginals $v_i(g \mid S)$ may be positive, zero, or negative.
+\end{definition}
+
+Two elementary consequences of submodularity alone (Claims~1 and~2 of~\cite{andersen2026aaai}) require zero monotonicity:
+\begin{enumerate}[label=(S\arabic*),leftmargin=2.2em,itemsep=2pt]
+    \item \label{prop:S1} For all $S \subseteq T \subseteq M$ and $X \subseteq M$ with $X \cap T = \emptyset$, $v_i(X \mid T) \le v_i(X \mid S)$.
+    \item \label{prop:S2} For mutually disjoint $X, T, S \subseteq M$, $v_i(X \cup T \mid S) \le v_i(X \mid S) + v_i(T \mid S)$; hence for disjoint $T, S \subseteq M$, $v_i(T \mid S) \le \sum_{g \in T} v_i(g \mid S)$.
+\end{enumerate}
+
+\begin{definition}[Complete Allocation, Complete-Allocation $\MNW$, $\PO$, $\MEF$, $\PROP$, $\EF$]
+A \emph{complete allocation} $A = (A_1,\dots,A_n)$ is a partition of $M$ into $n$ pairwise disjoint bundles (equivalently, an ownership map $A : M \to [n]$ with $A_i = A^{-1}(i)$; no free disposal is permitted). For any complete allocation~$A$, define the set of positive-utility agents
+\[
+\Ne(A) \coloneqq \{j \in [n] : v_j(A_j) > 0\},
+\]
+and the positive Nash product $\Pi(A) \coloneqq \prod_{j \in \Ne(A)} v_j(A_j)$ (with the empty product equal to~$1$).
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item \textbf{Complete-allocation Maximum Nash Welfare ($\MNW$)~\cite[Section~6, p.~16637]{andersen2026aaai}:} $A$ is $\MNW$ if for every complete allocation $B \in [n]^M$, either $|\Ne(B)| < |\Ne(A)|$, or $|\Ne(B)| = |\Ne(A)|$ and $\Pi(B) \le \Pi(A)$.
+    \item \textbf{Pareto Optimality ($\PO$):} $A$ is $\PO$ if no complete allocation~$B$ satisfies $v_j(B_j) \ge v_j(A_j)$ for all $j \in [n]$ with strict inequality for at least one $k \in [n]$.
+    \item \textbf{Marginal Envy-Freeness up to One Good ($\MEF$)~\cite{caragiannis2019,andersen2025arxiv}:} $A$ is $\MEF$ if for every pair $i, j \in [n]$ with $A_j \neq \emptyset$, there exists $g \in A_j$ such that $v_i(A_j \setminus \{g\} \mid A_i) \le v_i(A_i)$.
+    \item \textbf{Proportionality up to One Good ($\PROP$)~\cite{conitzer2017,andersen2026aaai}:} $A$ is $\PROP$ if for every $i \in [n]$, either $v_i(A_i) \ge v_i(M)/n$ or there exists $g \in M \setminus A_i$ such that $v_i(A_i \cup \{g\}) \ge v_i(M)/n$.
+    \item \textbf{Envy-Freeness up to One Good ($\EF$)~\cite{budish2011,andersen2026aaai}:} $A$ is $\EF$ if for every pair $i, j \in [n]$, either $v_i(A_i) \ge v_i(A_j)$ or there exists $g \in A_j$ such that $v_i(A_i) \ge v_i(A_j \setminus \{g\})$.
+\end{itemize}
+\end{definition}
+
+Because $n \ge 1$ and $M$ is finite, the set of complete allocations $[n]^M$ is finite and non-empty (cardinality $n^m \ge 1$), so a complete-allocation $\MNW$ maximizer always exists.
+
+\begin{remark}[Complete-Allocation $\MNW$ vs.\ Caragiannis et al.\ TEAC~2019 Algorithm~1]
+\label{rem:mnw-def}
+In the edge case where not all agents can simultaneously receive positive utility, Caragiannis et al.~\cite[Algorithm~1, p.~12:8]{caragiannis2019} define the $\MNW$ solution by finding a largest positive-utility subset $S \subseteq [n]$, partitioning \emph{all} of $M$ among agents in~$S$ to maximize $\prod_{i \in S} v_i(A_i)$, and explicitly setting $A_i = \emptyset$ for all $i \in [n] \setminus S$. Fix any nonempty maximum-cardinality feasible positive-agent subset $S \subseteq [n]$. Under monotone valuations, consolidating all goods onto~$S$ (setting $A_i = \emptyset$ for $i \notin S$) preserves or increases every agent's utility, so Stage~2 maximizes $\prod_{i \in S} v_i(A_i)$ over all complete allocations with positive-utility support~$S$. However, because Algorithm~1 permits arbitrary tie-breaking among maximum-cardinality sets~$S$ in Stage~1, an Algorithm~1 output need not achieve the globally optimal complete-allocation $\MNW$ product across tied sets~$S$: for $n=2$ agents and one good~$g$ with additive valuations $v_1(\{g\})=1$ and $v_2(\{g\})=2$, choosing the tied Stage-1 set $S=\{1\}$ yields $(\{g\},\emptyset)$ with $(|\Ne|,\Pi)=(1,1) < (1,2)$. In the degenerate case where all valuations are identically zero and $M \neq \emptyset$, the unique feasible positive-agent set is $S = \emptyset$ and literal Stage~2 has no partition of~$M$ among~$S$, whereas complete-allocation $\MNW$ accepts every complete allocation at $(0,1)$. Under satiating valuations, even when the Stage-1 set~$S$ is unique and nonempty, forcing unwanted goods onto~$S$ rather than allowing zero-utility agents to absorb them can destroy Pareto optimality (Theorem~\ref{thm:teac-alg1}). Our complete-allocation definition matches Andersen et al.~\cite[p.~16637]{andersen2026aaai} verbatim and restores Pareto optimality.
+\end{remark}
+
+\section{Prior-Proof Obstacles and Positive-Marginal Filtering}
+\label{sec:obstacles}
+
+Both earlier proofs of $\MNW$ fairness for submodular goods rely implicitly on monotonicity at key steps:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+    \item \textbf{The TEAC~2019 $\MNW \Rightarrow \MEF$ proof~\cite[pp.~12:26--12:27]{caragiannis2019}.}
+    Although Definition~C.2 in~\cite{caragiannis2019} omits an explicit monotonicity requirement, the positive-welfare proof selects $g^* = \arg\min_{g \in A_j : \delta_i(g) > 0} \delta_j(g)/\delta_i(g)$ and asserts that
+    \[
+    \frac{\sum_{g \in A_j} \delta_j(g)}{\sum_{g \in A_j} \delta_i(g)} \ge \frac{\delta_j(g^*)}{\delta_i(g^*)},
+    \]
+    where $\delta_i(g) = v_i(g \mid A_i)$ and $\delta_j(g) = v_j(A_j) - v_j(A_j \setminus \{g\})$. When $A_j$ contains a satiating good with $\delta_i(g) < 0$ and $\delta_j(g) < 0$, this standalone ratio inference fails under its advertised sign condition ($\sum_{g \in A_j} \delta_i(g) > 0$) even on the unique strictly positive-NW $\MNW$ allocation (Theorem~\ref{thm:ratio-gap}); although~\cite[p.~12:26]{caragiannis2019} invokes it inside a contradiction assuming an $\MEF$ violation, a separate division-free argument is needed to avoid relying on that invalid step. In the zero-welfare case, the proof further relies on Algorithm~1 assigning $A_i = \emptyset$ to $i \notin S$, which fails $\PO$ for satiating goods (Theorem~\ref{thm:teac-alg1}).
+    \item \textbf{The AAAI-26 direct $\MNW \Rightarrow \PROP$ proof~\cite[Theorem~17, pp.~8--9]{andersen2025arxiv}.}
+    Three steps are affected by non-monotonicity: (a)~their Case~1 argument uses the monotonicity-dependent equality $v_i(g \mid A_i) = 0$ for every item~$g$ owned outside $\Ne$ (Eq.~(9) of~\cite{andersen2025arxiv}), whereas under satiating valuations such items may satisfy $v_i(g \mid A_i) < 0$, and likewise when $\Gpos = \emptyset$ the aggregate marginal $v_i(M \setminus A_i \mid A_i)$ is bounded above by~$0$ rather than equal to~$0$; (b)~multiplying $v_i(A_i \cup \{g\}) \le v_i(A_i \cup \{g^*\})$ by $\delta_j(g)$ over all $g \in A_j$ (Eq.~(10)) reverses direction whenever $\delta_j(g) < 0$, and while their full-bundle backward-marginal bound $\sum_{g \in A_j} \delta_j(g) \le v_j(A_j)$ (Eq.~(11)) already follows from submodularity and $v_j(\emptyset)=0$, restricting the sum to the filtered subset $S_j \subseteq A_j$ requires telescoping from $R_j \coloneqq A_j \setminus S_j$ and invoking \emph{non-negativity} $v_j(R_j) \ge 0$ (Lemma~\ref{lem:C}(ii)); and (c)~in Case~2 ($i \notin \Ne(A)$), ruling out two items $a \neq b \in \Gpos \cap A_j$ with $v_j(A_j \setminus \{a\}) = v_j(A_j \setminus \{b\}) = 0 < v_j(A_j)$ was argued via monotonicity rather than direct submodularity on $A_j \setminus \{a\}$ and $A_j \setminus \{b\}$ (Lemma~\ref{lem:D}).
+\end{enumerate}
+
+Nor can one reduce a satiating submodular valuation~$v$ to its monotone closure $\bar{v}(S) = \max_{T \subseteq S} v(T)$: as Theorem~\ref{thm:closure} proves, $\bar{v}$ generally fails to be submodular even for $m=3$.
+
+In Case~2 of~\cite[Theorem~17]{andersen2025arxiv}, Andersen et al.\ introduced the positive-marginal external set
+\[
+\Gpos(A) \coloneqq \{g \in M \setminus A_i : v_i(g \mid A_i) > 0\}.
+\]
+The key unifying idea of our proofs is to lift $\Gpos(A)$ to \emph{both} Case~1 and Case~2, filtering every donor bundle $A_j$ to $S_{i,j} \coloneqq \Gpos(A) \cap A_j$. Under any complete-allocation $\MNW$ allocation, every good $g \in S_{i,j}$ automatically satisfies $\Delta_j(g) = v_j(A_j) - v_j(A_j \setminus \{g\}) > 0$, restoring the exact sign conditions needed for both $\MEF$ and $\PROP$ without monotonicity.
+
+\section{Core Structural Lemmas}
+\label{sec:lemmas}
+
+Fix a profile $(v_1,\dots,v_n)$ of valuations and a complete-allocation $\MNW$ allocation~$A$. Write $\Ne \coloneqq \Ne(A)$ and $\Gpos \coloneqq \Gpos(A)$.
+
+\begin{lemma}[Positive-Marginal Truncation]
+\label{lem:A}
+Let $v_i : 2^M \to \K$ be submodular and let $T \subseteq M \setminus A_i$. Then
+\[
+v_i(T \mid A_i) \le \sum_{g \in T \cap \Gpos} v_i(g \mid A_i).
+\]
+\end{lemma}
+\begin{proof}
+By~\ref{prop:S2}, $v_i(T \mid A_i) \le \sum_{g \in T} v_i(g \mid A_i)$. Every $g \in T \setminus \Gpos$ satisfies $v_i(g \mid A_i) \le 0$, so dropping those terms can only increase the right-hand side.
+\end{proof}
+
+\begin{lemma}[Positive-Marginal Owners Belong to $\Ne$]
+\label{lem:B}
+Suppose every $v_k$ is non-negative and $A$ is $\MNW$. For every $i \in [n]$ and every $g \in \Gpos$, the unique owner $j \neq i$ with $g \in A_j$ satisfies $j \in \Ne$, i.e., $v_j(A_j) > 0$.
+\end{lemma}
+\begin{proof}
+Suppose toward a contradiction that $j \notin \Ne$, so $v_j(A_j) = 0$ by non-negativity. Let $B$ be obtained from $A$ by transferring $g$ from $A_j$ to $A_i$. Then $v_i(B_i) = v_i(A_i) + v_i(g \mid A_i) > v_i(A_i) \ge 0$, $v_j(B_j) = v_j(A_j \setminus \{g\}) \ge 0$, and $B_k = A_k$ for all $k \notin \{i, j\}$. In particular, $\Ne(A) \subseteq \Ne(B)$.
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+    \item If $i \notin \Ne$, then $i \in \Ne(B) \setminus \Ne(A)$, so $|\Ne(B)| \ge |\Ne(A)| + 1$, contradicting $\MNW$.
+    \item If $i \in \Ne$ and $v_j(B_j) > 0$, then $j \in \Ne(B) \setminus \Ne(A)$, so $|\Ne(B)| \ge |\Ne(A)| + 1$, contradicting $\MNW$.
+    \item If $i \in \Ne$ and $v_j(B_j) = 0$, then $\Ne(B) = \Ne(A)$ while $v_i(B_i) > v_i(A_i)$ and all other positive factors are unchanged, giving $\Pi(B) > \Pi(A)$, contradicting $\MNW$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{lemma}[Pairwise Swap Trade-Off and Subset Backward Budget]
+\label{lem:C}
+Suppose every $v_k$ is satiating submodular and $A$ is $\MNW$. Let $i \in \Ne$, $j \in \Ne \setminus \{i\}$, and $S_j \coloneqq \Gpos \cap A_j$. For each $g \in S_j$, write $\Delta_j(g) \coloneqq v_j(A_j) - v_j(A_j \setminus \{g\})$. Then:
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+    \item For every $g \in S_j$, we have $\Delta_j(g) > 0$ together with the two equivalent inequalities
+    \begin{align}
+    v_i(g \mid A_i) \cdot v_j(A_j \setminus \{g\}) &\le \Delta_j(g) \cdot v_i(A_i), \label{eq:tradeoff1} \\
+    v_i(g \mid A_i) \cdot v_j(A_j) &\le v_i(A_i \cup \{g\}) \cdot \Delta_j(g). \label{eq:tradeoff2}
+    \end{align}
+    \item $\displaystyle \sum_{g \in S_j} \Delta_j(g) \le v_j(A_j) - v_j(A_j \setminus S_j) \le v_j(A_j)$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(i) Fix $g \in S_j$. We first claim that
+\begin{equation}
+\label{eq:prod-swap}
+v_i(A_i \cup \{g\}) \cdot v_j(A_j \setminus \{g\}) \le v_i(A_i) \cdot v_j(A_j).
+\end{equation}
+If $v_j(A_j \setminus \{g\}) = 0$, then~\eqref{eq:prod-swap} holds trivially as $0 \le v_i(A_i) \cdot v_j(A_j)$. If $v_j(A_j \setminus \{g\}) > 0$, transferring $g$ from $A_j$ to $A_i$ yields a complete allocation $B$ with $\Ne(B) = \Ne(A)$ (since $v_i(A_i \cup \{g\}) > v_i(A_i) > 0$ and $v_j(A_j \setminus \{g\}) > 0$). By $\MNW$, $\Pi(B) \le \Pi(A)$; canceling the common positive factor $\prod_{k \in \Ne \setminus \{i,j\}} v_k(A_k) > 0$ yields~\eqref{eq:prod-swap}.
+
+Since $v_i(A_i \cup \{g\}) > v_i(A_i) > 0$ and $v_j(A_j) > 0$, inequality~\eqref{eq:prod-swap} forbids $v_j(A_j \setminus \{g\}) \ge v_j(A_j)$; hence $\Delta_j(g) = v_j(A_j) - v_j(A_j \setminus \{g\}) > 0$. Writing $v_i(A_i \cup \{g\}) = v_i(A_i) + v_i(g \mid A_i)$ in~\eqref{eq:prod-swap} and subtracting $v_i(A_i) \cdot v_j(A_j \setminus \{g\})$ from both sides gives~\eqref{eq:tradeoff1}. Adding $v_i(g \mid A_i) \cdot \Delta_j(g)$ to both sides of~\eqref{eq:tradeoff1} yields~\eqref{eq:tradeoff2}.
+
+(ii) Enumerate $S_j = \{g_1,\dots,g_r\}$ and set $R_j \coloneqq A_j \setminus S_j$ and $B_t \coloneqq R_j \cup \{g_1,\dots,g_t\}$ for $0 \le t \le r$, so $B_0 = R_j$ and $B_r = A_j$. For every $t \in \{1,\dots,r\}$, we have $B_{t-1} \subseteq A_j \setminus \{g_t\}$ and $g_t \notin A_j \setminus \{g_t\}$. By submodularity~\ref{prop:S1},
+\[
+\Delta_j(g_t) = v_j(g_t \mid A_j \setminus \{g_t\}) \le v_j(g_t \mid B_{t-1}) = v_j(B_t) - v_j(B_{t-1}).
+\]
+Summing over $t = 1,\dots,r$ telescopes to $\sum_{g \in S_j} \Delta_j(g) \le v_j(A_j) - v_j(R_j) \le v_j(A_j)$, using non-negativity $v_j(R_j) \ge 0$ in the final step.
+\end{proof}
+
+\begin{lemma}[At Most One Positive-Marginal Item per Donor for $i \notin \Ne$]
+\label{lem:D}
+Suppose every $v_k$ is satiating submodular, $A$ is $\MNW$, and $i \notin \Ne$. Then for every $j \in \Ne$, $|\Gpos \cap A_j| \le 1$.
+\end{lemma}
+\begin{proof}
+Suppose for contradiction that $a, b \in \Gpos \cap A_j$ with $a \neq b$. For any $g \in \{a, b\}$, transferring $g$ from $A_j$ to $A_i$ gives $v_i(A_i \cup \{g\}) = v_i(g \mid A_i) > 0$. If $v_j(A_j \setminus \{g\}) > 0$, then $\Ne(A) \cup \{i\} \subseteq \Ne(B)$, so $|\Ne(B)| \ge |\Ne(A)| + 1$, contradicting $\MNW$. By non-negativity, $v_j(A_j \setminus \{a\}) = v_j(A_j \setminus \{b\}) = 0$.
+
+Applying submodularity of $v_j$ to $S = A_j \setminus \{a\}$ and $T = A_j \setminus \{b\}$ (which satisfy $S \cup T = A_j$ and $S \cap T = A_j \setminus \{a,b\}$ because $a \neq b$) gives
+\[
+0 < v_j(A_j) + v_j(A_j \setminus \{a,b\}) \le v_j(A_j \setminus \{a\}) + v_j(A_j \setminus \{b\}) = 0 + 0 = 0,
+\]
+using $v_j(A_j) > 0$ and non-negativity $v_j(A_j \setminus \{a,b\}) \ge 0$---a contradiction.
+\end{proof}
+
+\section{Main Theorems}
+\label{sec:main}
+
+\begin{theorem}[Complete-Allocation $\MNW \Rightarrow \PO$]
+\label{thm:po}
+For any profile of non-negative valuations $(v_1,\dots,v_n)$ over a linearly ordered field~$\K$, every complete-allocation $\MNW$ allocation~$A$ is Pareto-optimal.
+\end{theorem}
+\begin{proof}
+Suppose a complete allocation $B$ satisfies $v_j(B_j) \ge v_j(A_j)$ for all $j \in [n]$ and $v_k(B_k) > v_k(A_k)$ for some $k \in [n]$. Then $\Ne(A) \subseteq \Ne(B)$. If $k \notin \Ne(A)$, then $v_k(B_k) > v_k(A_k) \ge 0$, so $k \in \Ne(B) \setminus \Ne(A)$ and $|\Ne(B)| > |\Ne(A)|$, contradicting $\MNW$. If $k \in \Ne(A)$, then either $|\Ne(B)| > |\Ne(A)|$ or $\Ne(B) = \Ne(A)$ with $\Pi(B) > \Pi(A)$ (as factor $k$ increases strictly while all other positive factors are non-decreasing); both contradict $\MNW$.
+\end{proof}
+
+\begin{theorem}[$\MNW \Rightarrow \MEF$ for Satiating Submodular Goods]
+\label{thm:mef1}
+For any profile of satiating submodular valuations over a linearly ordered field~$\K$, every complete-allocation $\MNW$ allocation~$A$ satisfies $\MEF$.
+\end{theorem}
+\begin{proof}
+Fix $i, j \in [n]$ with $A_j \neq \emptyset$. If $i = j$, pick any $g \in A_i$; then $(A_i \setminus \{g\}) \cup A_i = A_i$, so $v_i(A_i \setminus \{g\} \mid A_i) = 0 \le v_i(A_i)$ by non-negativity. Assume now that $i \neq j$, and set $S_j \coloneqq \Gpos \cap A_j$.
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item If $S_j = \emptyset$: pick any $g \in A_j$. Then $(A_j \setminus \{g\}) \cap \Gpos = \emptyset$, so Lemma~\ref{lem:A} gives $v_i(A_j \setminus \{g\} \mid A_i) \le 0 \le v_i(A_i)$.
+    \item If $|S_j| = 1$, say $S_j = \{g^*\}$: pick $g = g^* \in A_j$. Again $(A_j \setminus \{g^*\}) \cap \Gpos = \emptyset$, so Lemma~\ref{lem:A} gives $v_i(A_j \setminus \{g^*\} \mid A_i) \le 0 \le v_i(A_i)$.
+    \item If $|S_j| \ge 2$: by Lemma~\ref{lem:B} we have $j \in \Ne$, and by Lemma~\ref{lem:D} we must have $i \in \Ne$. Pick $g^* \in \arg\max_{g \in S_j} \Delta_j(g)$, where $\Delta_j(g) = v_j(A_j) - v_j(A_j \setminus \{g\}) > 0$ by Lemma~\ref{lem:C}(i). Let $U \coloneqq S_j \setminus \{g^*\}$. Since $|S_j| \ge 2$, $U$ is non-empty, so $\Delta_U \coloneqq \sum_{h \in U} \Delta_j(h) > 0$. By Lemma~\ref{lem:C}(ii),
+    \[
+    \Delta_j(g^*) + \Delta_U = \sum_{h \in S_j} \Delta_j(h) \le v_j(A_j).
+    \]
+    Hence for every $g \in U$, since $\Delta_j(g) \le \Delta_j(g^*)$,
+    \[
+    v_j(A_j \setminus \{g\}) = v_j(A_j) - \Delta_j(g) \ge v_j(A_j) - \Delta_j(g^*) \ge \Delta_U > 0.
+    \]
+    Multiplying by $v_i(g \mid A_i) > 0$ and applying~\eqref{eq:tradeoff1} yields
+    \[
+    v_i(g \mid A_i) \cdot \Delta_U \le v_i(g \mid A_i) \cdot v_j(A_j \setminus \{g\}) \le \Delta_j(g) \cdot v_i(A_i) \qquad (\forall g \in U).
+    \]
+    Summing over $g \in U$ gives $\bigl(\sum_{g \in U} v_i(g \mid A_i)\bigr) \cdot \Delta_U \le \Delta_U \cdot v_i(A_i)$. Canceling $\Delta_U > 0$ and applying Lemma~\ref{lem:A} to $A_j \setminus \{g^*\}$ (whose intersection with $\Gpos$ is exactly $U$) yields
+    \[
+    v_i(A_j \setminus \{g^*\} \mid A_i) \le \sum_{g \in U} v_i(g \mid A_i) \le v_i(A_i). \qedhere
+    \]
+\end{itemize}
+\end{proof}
+
+Notice that the proof of Theorem~\ref{thm:mef1} performs no division at all, completely avoids the invalid ratio step of~\cite[p.~12:26]{caragiannis2019}, and handles both $i \notin \Ne$ with $A_i \neq \emptyset$ and $v_j(A_j \setminus \{g\}) = 0$ seamlessly.
+
+\begin{theorem}[$\MEF \Rightarrow \PROP$ for Satiating Submodular Goods]
+\label{thm:mef1-prop1}
+For any $n \ge 1$ and any profile of satiating submodular valuations over a linearly ordered field~$\K$, every $\MEF$ allocation~$A$ is $\PROP$.
+\end{theorem}
+\begin{proof}
+Fix an agent $i \in [n]$ and enumerate $[n] \setminus \{i\} = \{j_1,\dots,j_{n-1}\}$. Set $T_0 \coloneqq A_i$ and $T_t \coloneqq T_{t-1} \cup A_{j_t}$ for $1 \le t \le n-1$, so $T_{n-1} = M$. By submodularity~\ref{prop:S1},
+\begin{equation}
+\label{eq:mef-tele}
+v_i(M) - v_i(A_i) = \sum_{t=1}^{n-1} v_i(A_{j_t} \mid T_{t-1}) \le \sum_{j \in [n] \setminus \{i\}} v_i(A_j \mid A_i).
+\end{equation}
+For each $j \neq i$ with $A_j \neq \emptyset$, $\MEF$ gives a good $g_j \in A_j$ with $v_i(A_j \setminus \{g_j\} \mid A_i) \le v_i(A_i)$. Since $A_j \setminus \{g_j\}$, $\{g_j\}$, and $A_i$ are pairwise disjoint, submodularity~\ref{prop:S2} implies
+\begin{equation}
+\label{eq:mef-step}
+v_i(A_j \mid A_i) \le v_i(A_j \setminus \{g_j\} \mid A_i) + v_i(g_j \mid A_i) \le v_i(A_i) + v_i(g_j \mid A_i) = v_i(A_i \cup \{g_j\}).
+\end{equation}
+Let $G \coloneqq \{g_j : j \in [n] \setminus \{i\},\, A_j \neq \emptyset\} \subseteq M \setminus A_i$.
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item If $G = \emptyset$, then $A_j = \emptyset$ for all $j \neq i$, so $v_i(M) = v_i(A_i) \le n \cdot v_i(A_i)$ since $n \ge 1$ and $v_i(A_i) \ge 0$.
+    \item Otherwise, choose $g^* \in \arg\max_{g \in G} v_i(g \mid A_i)$.
+    \begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+        \item If $v_i(g^* \mid A_i) \le 0$, then every $j \neq i$ with $A_j \neq \emptyset$ satisfies $v_i(A_j \mid A_i) \le v_i(A_i \cup \{g_j\}) \le v_i(A_i)$, and every $j \neq i$ with $A_j = \emptyset$ satisfies $v_i(A_j \mid A_i) = 0 \le v_i(A_i)$. Substituting into~\eqref{eq:mef-tele} gives $v_i(M) \le n \cdot v_i(A_i)$.
+        \item If $v_i(g^* \mid A_i) > 0$, then $v_i(A_i \cup \{g^*\}) > v_i(A_i) \ge 0$, so every $j \neq i$ (empty or non-empty) satisfies $v_i(A_j \mid A_i) \le v_i(A_i \cup \{g^*\})$. Substituting into~\eqref{eq:mef-tele} and adding $v_i(A_i) \le v_i(A_i \cup \{g^*\})$ gives $v_i(M) \le n \cdot v_i(A_i \cup \{g^*\})$. \qedhere
+    \end{itemize}
+\end{itemize}
+\end{proof}
+
+Combining Theorems~\ref{thm:mef1} and~\ref{thm:mef1-prop1} already gives $\MNW \Rightarrow \PROP$. A direct proof yields strictly stronger quantitative bounds.
+
+\begin{theorem}[Direct Proof of $\MNW \Rightarrow \PROP$ with Strict and Improved Bounds]
+\label{thm:direct}
+Let $n \ge 1$, let $(v_1,\dots,v_n)$ be satiating submodular valuations over a linearly ordered field~$\K$, and let $A$ be any complete-allocation $\MNW$ allocation. For every agent $i \in [n]$, either:
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+    \item $v_i(M) \le v_i(A_i)$ (so agent~$i$ is already proportional without adding any good), or
+    \item there exists $g^* \in M \setminus A_i$ with $v_i(A_i \cup \{g^*\}) > v_i(A_i)$ such that
+    \[
+    v_i(M) < n \cdot v_i(A_i \cup \{g^*\}),
+    \]
+    and moreover, if $v_i(A_i) = 0$, then
+    \[
+    v_i(M) \le (n-1) \cdot v_i(A_i \cup \{g^*\}).
+    \]
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Apply Lemma~\ref{lem:A} to $T = M \setminus A_i$:
+\begin{equation}
+\label{eq:direct-trunc}
+v_i(M) - v_i(A_i) \le \sum_{g \in \Gpos} v_i(g \mid A_i).
+\end{equation}
+If $\Gpos = \emptyset$, the right-hand side vanishes, giving~(a). Otherwise $\Gpos \neq \emptyset$; pick a maximizer $g^* \in \arg\max_{g \in \Gpos} v_i(g \mid A_i)$. Then $g^* \notin A_i$ and $v_i(A_i \cup \{g^*\}) > v_i(A_i) \ge 0$. By Lemma~\ref{lem:B}, each $g \in \Gpos$ belongs to $S_j \coloneqq \Gpos \cap A_j$ for a unique donor $j \in D \coloneqq \Ne \setminus \{i\}$. Observe that $|D| \le n - 1$.
+
+We claim that for every $j \in D$,
+\begin{equation}
+\label{eq:donor-bound}
+\sum_{g \in S_j} v_i(g \mid A_i) \le v_i(A_i \cup \{g^*\}).
+\end{equation}
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item \emph{Case 1: $i \in \Ne$.} For each $g \in S_j$, Lemma~\ref{lem:C}(i) gives $\Delta_j(g) > 0$ and~\eqref{eq:tradeoff2}:
+    \[
+    v_i(g \mid A_i) \cdot v_j(A_j) \le v_i(A_i \cup \{g\}) \cdot \Delta_j(g) \le v_i(A_i \cup \{g^*\}) \cdot \Delta_j(g).
+    \]
+    Summing over $g \in S_j$ and applying Lemma~\ref{lem:C}(ii) yields
+    \[
+    \Bigl(\sum_{g \in S_j} v_i(g \mid A_i)\Bigr) \cdot v_j(A_j) \le v_i(A_i \cup \{g^*\}) \cdot \sum_{g \in S_j} \Delta_j(g) \le v_i(A_i \cup \{g^*\}) \cdot v_j(A_j).
+    \]
+    Canceling $v_j(A_j) > 0$ establishes~\eqref{eq:donor-bound}.
+    \item \emph{Case 2: $i \notin \Ne$ (so $v_i(A_i) = 0$).} By Lemma~\ref{lem:D}, $|S_j| \le 1$. If $S_j = \emptyset$, the left-hand side of~\eqref{eq:donor-bound} is $0 < v_i(A_i \cup \{g^*\})$. If $S_j = \{a\}$, then $v_i(a \mid A_i) \le v_i(g^* \mid A_i) = v_i(A_i \cup \{g^*\})$, again establishing~\eqref{eq:donor-bound}.
+\end{itemize}
+Summing~\eqref{eq:donor-bound} over $j \in D$ and inserting into~\eqref{eq:direct-trunc} gives
+\[
+v_i(M) - v_i(A_i) \le |D| \cdot v_i(A_i \cup \{g^*\}).
+\]
+Adding $v_i(A_i) < v_i(A_i \cup \{g^*\})$ yields
+\[
+v_i(M) < (|D| + 1) \cdot v_i(A_i \cup \{g^*\}) \le n \cdot v_i(A_i \cup \{g^*\}).
+\]
+When $v_i(A_i) = 0$, the bound simplifies immediately to $v_i(M) \le |D| \cdot v_i(A_i \cup \{g^*\}) \le (n-1) \cdot v_i(A_i \cup \{g^*\})$.
+\end{proof}
+
+\begin{remark}[Tightness of Both Bounds in Theorem~\ref{thm:direct}]
+\label{rem:tight}
+For every $n \ge 2$, both factors in Theorem~\ref{thm:direct}(b) are best possible over $\Q$ or $\R$ (and hence as uniform bounds across linearly ordered fields), already for identical additive unit valuations $v_i(S) = |S|$. First, with $m = n - 1$ identical unit goods, every $\MNW$ allocation leaves one agent $i$ with $A_i = \emptyset$ ($v_i(A_i) = 0$) and $v_i(A_i \cup \{g^*\}) = 1$, attaining $v_i(M) = n - 1 = (n-1)\cdot v_i(A_i \cup \{g^*\})$ with exact equality. Second, with $m = nk + 1$ identical unit goods ($k \ge 1$), every $\MNW$ allocation assigns $k$ goods to $n-1$ agents and $k+1$ goods to one agent, so an agent with $k$ goods has $v_i(M) / v_i(A_i \cup \{g^*\}) = (nk+1)/(k+1) \to n$ as $k \to \infty$, proving that the constant $n$ cannot be replaced by any smaller factor.
+\end{remark}
+
+\begin{corollary}[Affirmative Resolution of AAAI-26 Section~7 Open Problem~\#1]
+\label{cor:compat}
+For every $n \ge 1$, every finite set of goods~$M$, and every profile of satiating submodular valuations over any linearly ordered field~$\K$, there exists a complete allocation that is simultaneously $\PO$, $\MEF$, and $\PROP$.
+\end{corollary}
+\begin{proof}
+A complete-allocation $\MNW$ allocation exists because $[n]^M$ is finite and non-empty; apply Theorems~\ref{thm:po}, \ref{thm:mef1}, and~\ref{thm:direct} (or~\ref{thm:mef1-prop1}).
+\end{proof}
+
+\section{Sharpness, Boundary Witnesses, and TEAC~2019 Proof-Gap Analysis}
+\label{sec:witnesses}
+
+We now establish five explicit finite witnesses (plus one 1-good non-existence proposition), all machine-checked in Lean~4.36.0, with exact $\MNW$ characterization proved in Lean for Theorems~\ref{thm:signed} and~\ref{thm:ef1sep}--\ref{thm:ratio-gap}.
+
+\begin{theorem}[Monotone Closure Breaks Submodularity]
+\label{thm:closure}
+On $M = \{0, 1, 2\}$, define $v_{\mathrm{mc}} : 2^M \to \Q$ by
+\begin{gather*}
+v_{\mathrm{mc}}(\emptyset) = 0,\quad
+v_{\mathrm{mc}}(\{0\}) = 1,\quad
+v_{\mathrm{mc}}(\{1,2\}) = 4,\quad
+v_{\mathrm{mc}}(M) = 1, \\
+v_{\mathrm{mc}}(\{1\}) = v_{\mathrm{mc}}(\{2\}) = v_{\mathrm{mc}}(\{0,1\}) = v_{\mathrm{mc}}(\{0,2\}) = 2.
+\end{gather*}
+Then $v_{\mathrm{mc}}$ is satiating submodular with $v_{\mathrm{mc}}(M) = 1 > 0$, yet its monotone closure $\bar{v}_{\mathrm{mc}}(S) \coloneqq \max_{T \subseteq S} v_{\mathrm{mc}}(T)$ is not submodular.
+\end{theorem}
+\begin{proof}
+All $64$ pairs $(S, T)$ satisfy $v_{\mathrm{mc}}(S \cup T) + v_{\mathrm{mc}}(S \cap T) \le v_{\mathrm{mc}}(S) + v_{\mathrm{mc}}(T)$, and $v_{\mathrm{mc}} \ge 0$. However, $\bar{v}_{\mathrm{mc}}(\{0\}) = 1$, $\bar{v}_{\mathrm{mc}}(\{0,1\}) = \bar{v}_{\mathrm{mc}}(\{0,2\}) = 2$, and $\bar{v}_{\mathrm{mc}}(M) = v_{\mathrm{mc}}(\{1,2\}) = 4$, whence
+\[
+\bar{v}_{\mathrm{mc}}(\{0,1\} \cup \{0,2\}) + \bar{v}_{\mathrm{mc}}(\{0,1\} \cap \{0,2\}) = 4 + 1 = 5 > 4 = 2 + 2 = \bar{v}_{\mathrm{mc}}(\{0,1\}) + \bar{v}_{\mathrm{mc}}(\{0,2\}). \qedhere
+\]
+\end{proof}
+
+\begin{theorem}[Strict Necessity of Non-Negativity for $\MNW$]
+\label{thm:signed}
+Consider $n=2$ agents and $M=\{0,1,2\}$ with identical signed additive valuations $v_1(S) = v_2(S) = \sum_{g \in S} w_g$ where $w = (2, 2, -3)$. Then each $v_i$ is normalized ($v_i(\emptyset)=0$), strictly positive on the grand bundle ($v_i(M)=1>0$), and submodular, yet takes a negative value $v_i(\{2\}) = -3 < 0$. The exact set of $\MNW$ allocations is $\{(\{0,1\}, \{2\}),\, (\{2\}, \{0,1\})\}$, and every $\MNW$ allocation violates both $\PROP$ and $\MEF$.
+\end{theorem}
+\begin{proof}
+Among all $2^3 = 8$ complete allocations, no partition gives positive value to both agents: the agent receiving good~$2$ holds a bundle of value at most $-3 + 2 = -1$ unless she holds all three goods, leaving the other agent with~$\emptyset$ (value~$0$). Thus $\max |\Ne| = 1$, and the unique $\MNW$ allocations are $A = (\{0,1\}, \{2\})$ and its swap $(\{2\}, \{0,1\})$, attaining $(|\Ne|, \Pi) = (1, 4)$.
+
+In $(\{0,1\}, \{2\})$, agent~$2$ has $v_2(A_2) = -3$ and $v_2(A_2 \cup \{g\}) = -1 < \frac{1}{2} = v_2(M)/2$ for every $g \in \{0,1\}$, violating $\PROP$. Furthermore, for either $g \in A_1 = \{0,1\}$, the remaining good $h \in A_1 \setminus \{g\}$ has marginal $v_2(A_1 \setminus \{g\} \mid A_2) = v_2(\{h, 2\}) - v_2(\{2\}) = (-1) - (-3) = 2 > -3 = v_2(A_2)$, violating $\MEF$. By symmetry, $(\{2\}, \{0,1\})$ also violates both $\PROP$ and $\MEF$.
+\end{proof}
+
+\begin{proposition}[Unconstrained Signed Submodular Valuations Admit No $\PROP$ Allocation]
+\label{prop:unconstrained}
+For $n=2$ agents and $M=\{0\}$ with identical additive signed valuations $v_1(\emptyset)=v_2(\emptyset)=0$ and $v_1(\{0\})=v_2(\{0\})=-1$, no complete allocation satisfies goods-addition $\PROP$.
+\end{proposition}
+\begin{proof}
+In either complete allocation, the agent receiving good~$0$ holds $A_i = \{0\}$ with value $-1 < -\frac{1}{2} = v_i(M)/2$ and has no external good $g \in M \setminus A_i$ to add.
+\end{proof}
+
+\begin{theorem}[Separation of $\MEF$ and $\EF$ under $\MNW$ for Strictly Satiating Goods]
+\label{thm:ef1sep}
+Consider $n=2$ agents and $M=\{0,1,2,3\}$. Let agent~$1$ have the valuation
+\[
+v_1(S) \coloneqq \begin{cases}
+2|S| & \text{if } 0 \notin S,\\
+3 & \text{if } 0 \in S \text{ and } |S \setminus \{0\}| \in \{0, 1\},\\
+4 - |S \setminus \{0\}| & \text{if } 0 \in S \text{ and } |S \setminus \{0\}| \in \{2, 3\},
+\end{cases}
+\]
+and let agent~$2$ have the additive valuation $v_2(S) = \sum_{g \in S} w_g$ with $w = (1, 2, 2, 2)$. Then both $v_1$ and $v_2$ are satiating submodular, $v_1$ is strictly non-monotone with $0 < v_1(M) = 1 < 3 = v_1(\{0\})$, and $A = (\{0\}, \{1,2,3\})$ is the unique $\MNW$ allocation; it satisfies $\PO$, $\MEF$, and $\PROP$ while violating $\EF$.
+\end{theorem}
+\begin{proof}
+Caragiannis et al.~\cite[Example~C.3]{caragiannis2019} already gave an $n=2, m=4$ \emph{monotone} submodular instance whose unique $\MNW$ allocation violates $\EF$; the novelty here is strict non-monotonicity of~$v_1$. Write $a_k = 2k$ ($0 \notin S$, $k = |S|$) and $b_k = (3, 3, 2, 1)_k$ ($0 \in S$, $k = |S \setminus \{0\}|$). The differences $a_{k+1}-a_k = (2,2,2)$, $b_{k+1}-b_k = (0,-1,-1)$, and $b_k - a_k = (3, 1, -2, -5)$ are all non-increasing in~$k$, and all values are non-negative with $v_1(\emptyset)=0$, so $v_1$ is satiating submodular. Checking all $16$ allocations shows that $A = (\{0\}, \{1,2,3\})$ uniquely maximizes $(|\Ne|, \Pi)$ at $(2, 3 \cdot 6) = (2, 18)$. The next largest positive product is~$12$, attained by two families of size-$(2,2)$ allocations: $(\{1,2\},\{0,3\})$, $(\{1,3\},\{0,2\})$, $(\{2,3\},\{0,1\})$ with utilities $(4,3)$, and $(\{0,1\},\{2,3\})$, $(\{0,2\},\{1,3\})$, $(\{0,3\},\{1,2\})$ with utilities $(3,4)$. By Theorems~\ref{thm:po}--\ref{thm:direct}, $A$ is $\PO$, $\MEF$, and $\PROP$. Yet $v_1(A_1) = 3$ while $v_1(A_2 \setminus \{g\}) = 4 > 3$ for every $g \in A_2 = \{1,2,3\}$, so $A$ is not $\EF$.
+\end{proof}
+
+\begin{theorem}[TEAC~2019 Algorithm~1 Fails $\PO$ on Satiating Submodular Goods]
+\label{thm:teac-alg1}
+Consider $n=2$ agents and $M=\{0,1\}$ with satiating submodular valuations $v_1(\emptyset)=0$, $v_1(\{0\})=2$, $v_1(\{1\})=0$, $v_1(\{0,1\})=1$, and $v_2 \equiv 0$. Then:
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+    \item The unique allocation selected by the literal two-stage Algorithm~1 of Caragiannis et al.~\cite[p.~12:8]{caragiannis2019}---Stage~1 choosing a maximum-cardinality feasible positive-agent subset $S \subseteq [n]$ and Stage~2 maximizing $\prod_{i \in S} v_i(A_i)$ over partitions of $M$ among $S$ with $A_i = \emptyset$ for all $i \notin S$---is $A^{\mathrm{TEAC}} = (\{0,1\}, \emptyset)$, with utilities $(1, 0)$. It is \emph{not} Pareto-optimal, being strictly dominated by $A^* = (\{0\}, \{1\})$ with utilities $(2, 0)$.
+    \item Under complete-allocation $\MNW$, $A^* = (\{0\}, \{1\})$ is the unique $\MNW$ allocation and satisfies $\PO$, $\MEF$, and $\PROP$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Submodularity of $v_1$ holds since $v_1(\{0,1\}) + v_1(\emptyset) = 1 \le 2 = v_1(\{0\}) + v_1(\{1\})$, and $v_2 \equiv 0$ is trivially satiating submodular. Because $v_2 \equiv 0$, no allocation gives agent~$2$ positive utility, whereas $(\{0\}, \{1\})$ gives agent~$1$ utility~$2 > 0$; hence the unique maximum-cardinality feasible positive-agent subset in Stage~1 is $S = \{1\}$ (size~$1$). Stage~2 fixes $A_2 = \emptyset$, forcing $A_1 = \{0,1\}$ as the unique complete partition among~$S$ and yielding utilities $(1,0)$. Reassigning good~$1$ to agent~$2$ yields $A^* = (\{0\}, \{1\})$ with utilities $(2,0)$, strictly Pareto-dominating $A^{\mathrm{TEAC}}$. Among all four complete allocations, $A^*$ uniquely maximizes $(|\Ne|, \Pi)$ at $(1, 2)$ and is $\PO$, $\MEF$, and $\PROP$.
+\end{proof}
+
+\begin{theorem}[Failure of the TEAC~2019 Theorem~3.5 Ratio Inequality on Satiating Goods]
+\label{thm:ratio-gap}
+Consider $n=2$ agents and $M=\{0,1,2\}$ with satiating submodular valuations given in bitmask order $(\emptyset, \{0\}, \{1\}, \{0,1\}, \{2\}, \{0,2\}, \{1,2\}, \{0,1,2\})$ by
+\[
+v_1 = (0, 2, 3, 5, 0, 0, 1, 1), \qquad v_2 = (0, 0, 4, 4, 0, 0, 2, 2).
+\]
+Then $A = (\{0\}, \{1,2\})$ is the unique $\MNW$ allocation (and the only allocation with strictly positive Nash welfare: $|\Ne(A)|=2$, $\Pi(A) = 2 \cdot 2 = 4$). Setting $\delta_1(g) = v_1(g \mid A_1)$ and $\delta_2(g) = v_2(A_2) - v_2(A_2 \setminus \{g\})$ for $g \in A_2 = \{1,2\}$, we have $\sum_{g \in A_2} \delta_1(g) = 3 + (-2) = 1 > 0$, yet the standalone ratio inequality used in~\cite[p.~12:26]{caragiannis2019} fails strictly under its advertised sign condition for every $g^* \in \{g \in A_2 : \delta_1(g) > 0\}$ (uniquely $g^* = 1$; note that $A$ itself satisfies $\MEF$, so this specifically refutes the standalone ratio inference rather than the final $\MEF$ conclusion):
+\[
+\frac{\sum_{g \in A_2} \delta_2(g)}{\sum_{g \in A_2} \delta_1(g)} = \frac{2 + (-2)}{3 + (-2)} = \frac{0}{1} = 0 < \frac{2}{3} = \frac{\delta_2(1)}{\delta_1(1)}.
+\]
+\end{theorem}
+\begin{proof}
+Direct inspection verifies $v_1(\emptyset)=v_2(\emptyset)=0$, $v_1, v_2 \ge 0$, and submodularity on all $64$ subset pairs. Among the $8$ complete allocations, only $A = (\{0\}, \{1,2\})$ gives both agents positive utility (any bundle giving agent~$2$ positive value must contain good~$1$, and if good~$2$ is moved to agent~$1$ then $v_1(\{0,2\}) = v_1(\{2\}) = 0$). For $A_1 = \{0\}$ and $A_2 = \{1,2\}$: $\delta_1(1) = v_1(\{0,1\}) - v_1(\{0\}) = 3$, $\delta_1(2) = v_1(\{0,2\}) - v_1(\{0\}) = -2$, $\delta_2(1) = v_2(\{1,2\}) - v_2(\{2\}) = 2$, and $\delta_2(2) = v_2(\{1,2\}) - v_2(\{1\}) = -2$. Thus the unique positive-$\delta_1$ item is $g^* = 1$ with ratio $2/3$, strictly exceeding $\sum \delta_2 / \sum \delta_1 = 0/1$.
+\end{proof}
+
+\begin{remark}[Tightness Against Monotone XOS and Failure of $\MNW \Rightarrow \MEF$]
+\label{rem:xos}
+Combined with Andersen et al.~\cite[Theorem~18]{andersen2026aaai} (also~\cite[Theorem~21]{andersen2025arxiv}), Corollary~\ref{cor:compat} draws a sharp boundary: $\PROP + \PO$ compatibility holds for \emph{all} satiating submodular valuations, yet fails immediately for monotone XOS valuations. In the symmetric $n=3, m=7$ monotone XOS instance of~\cite[Table~1]{andersen2026aaai} ($v(S) = \max(|S|, 2\cdot\mathbf{1}_{S\neq\emptyset})$), exhaustive enumeration over all $3^7 = 2{,}187$ allocations confirms $630$ $\PROP$ allocations (all of size profile $(3,2,2)$), $0$ $\PROP+\PO$ allocations, and $126$ $\MNW$ allocations (all of size profile $(5,1,1)$ with Nash product $5 \cdot 2 \cdot 2 = 20$), \emph{every one} of which violates $\MEF$: an agent with $1$ item has $v_i(A_i) = 2$, while removing any single item from the $5$-item bundle leaves marginal value $v_i(A_i \cup (A_j \setminus \{g\})) - v_i(A_i) = 5 - 2 = 3 > 2$. This justifies the ``No'' entry for $\MNW \Rightarrow \MEF$ under monotone XOS in Table~\ref{tab:landscape}.
+\end{remark}
+
+\section{Machine-Checked Formalization and Multi-Kernel Audit}
+\label{sec:formal}
+
+To guarantee zero hidden monotonicity assumptions, zero edge-case slips ($n=1$, $M=\emptyset$, $v_j(A_j \setminus \{g\}) = 0$, or $N_e = \emptyset$), and full reproducibility, we formalized all 15 main theorems, finite boundary witnesses, and the Simple Max-Cut reduction (Table~\ref{tab:leanmap}) in pure Lean~4.36.0 (\texttt{Init} only, zero Mathlib or third-party dependencies, \texttt{autoImplicit = false}, built with \texttt{lake {-}{-}wfail build}).
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l>{\scriptsize\raggedright\arraybackslash}p{6.1cm}l@{}}
+\toprule
+Paper Result & Lean 4.36.0 Declaration (\texttt{SatiatingFairness}) & Generality \\
+\midrule
+MNW Existence & \texttt{exists\_mnw} & Any ordered field $\K$, $n \ge 1$ \\
+Theorem~\ref{thm:po} ($\MNW \Rightarrow \PO$) & \texttt{mnw\_is\_po} & Any ordered field $\K$, $v \ge 0$ \\
+Theorem~\ref{thm:mef1} ($\MNW \Rightarrow \MEF$) & \texttt{mnw\_is\_mef1} & Any ordered field $\K$ \\
+Theorem~\ref{thm:mef1-prop1} ($\MEF \Rightarrow \PROP$) & \texttt{mef1\_implies\_prop1} & Any ordered field $\K$, $n \ge 1$ \\
+Theorem~\ref{thm:direct} (Strict $\MNW \Rightarrow \PROP$) & \texttt{mnw\_is\_prop1\_sharp},\newline \texttt{mnw\_is\_prop1} & Any ordered field $\K$, $n \ge 1$ \\
+Corollary~\ref{cor:compat} (Open Problem~\#1) & \texttt{exists\_prop1\_mef1\_po} & Any ordered field $\K$, $n \ge 1$ \\
+Theorem~\ref{thm:closure} (Closure breaks SM) & \texttt{monotoneClosureMC\_spec},\newline \texttt{monotone\_closure\_breaks\_submodularity} & Exact $\Q$ (\texttt{Rat}), $m=3$ \\
+Theorem~\ref{thm:signed} (Signed breaks MNW) & \texttt{signed\_submodular\_breaks\_mnw\_prop1\_mef1} & Exact $\Q$, exact MNW set \\
+Prop.~\ref{prop:unconstrained} (Unconstr.\ signed) & \texttt{unconstrained\_signed\_submodular\_no\_prop1} & Exact $\Q$, $n=2, m=1$ \\
+Theorem~\ref{thm:ef1sep} (MNW breaks $\EF$) & \texttt{mnw\_satiating\_breaks\_ef1} & Exact $\Q$, unique MNW \\
+Theorem~\ref{thm:teac-alg1} (TEAC Alg.~1 $\neq\PO$) & \texttt{teac\_algorithm1\_fails\_po\_satiating} & Exact $\Q$, literal 2-stage \\
+Theorem~\ref{thm:ratio-gap} (TEAC ratio fails) & \texttt{teac\_ratio\_step\_fails\_satiating} & Exact $\Q$, unique $\mathrm{NW}>0$ \\
+Prop.~\ref{prop:maxcut} (Max-Cut reduction) & \texttt{prop1\_po\_recovers\_max\_cut} & Any ordered field $\K$, any $d$ \\
+\bottomrule
+\end{tabular}
+\caption{Exact correspondence between paper results and all 15 machine-checked Lean~4.36.0 declarations exported by \texttt{Solution.lean}. Non-vacuity of \texttt{LinearOrderedField} is certified by an explicit instance for \texttt{Rat}.}
+\label{tab:leanmap}
+\end{table}
+
+Every exported theorem in Table~\ref{tab:leanmap} is checked end-to-end by \texttt{verify\_all.sh} through three independent proof kernels and a paired exact-rational Python auditor and adversarial tamper suite:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+    \item \textbf{Kernel~1 (Lean~4.36.0 C++ reference kernel):} isolated build via \texttt{lake {-}{-}wfail build} of \texttt{SatiatingFairness} and \texttt{Solution}, strict axiom audit in \texttt{CheckAxioms.lean} (all 15 exported theorems use only \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}, with zero \texttt{sorry} and zero \texttt{native\_decide}), and fresh replay via \texttt{leanchecker {-}{-}fresh Solution}.
+    \item \textbf{Exact 15-export NDJSON coverage gate + Kernel~2 (\texttt{nanoda\_bin}, independent Rust type-checker):} before external replay, \texttt{verify\_all.sh} independently decodes all exported NDJSON name records as exact structural Lean \texttt{Name} component tuples and verifies that every one of the 15 headline theorems appears exactly once; \texttt{nanoda\_bin} then checks the exported environment with hard-error enforcement on unpermitted axioms (3,215 declarations accepted, zero errors).
+    \item \textbf{Kernel~3 (\texttt{con-ron {-}{-}verified}, independent Rust type-checker):} verifies the same 15-theorem NDJSON export (2,983 declarations accepted under \texttt{{-}{-}verified}).
+    \item \textbf{Exact-rational auditor} (\texttt{verify\_examples.py}): zero-dependency Python script using exact \texttt{Fraction} arithmetic under \texttt{python3 -O -B} checking Theorems~\ref{thm:closure}--\ref{thm:ratio-gap}, Proposition~\ref{prop:unconstrained}, the Remark~\ref{rem:mnw-def} monotone tie counterexample, Proposition~\ref{prop:maxcut} across all $75$ labeled simple graphs on $d \in \{1,2,3,4\}$ ($14{,}810$ $\PROP + \PO$ allocations), evaluated consistency across all 11 actual Lean witness valuation functions via \texttt{lake env lean {-}{-}stdin}, the monotone XOS impossibility and $\MEF$ failure of~\cite[Table~1 \& Theorem~18]{andersen2026aaai}, and exhaustive enumeration across $240$ strictly distinct non-monotone satiating submodular profiles ($482$ $\MNW$ allocations and $7{,}820$ $\MEF$ allocations confirming $\MEF \Rightarrow \PROP$, zero failures; exact regression totals enforced).
+    \item \textbf{Adversarial tamper suite} (\texttt{tamper\_tests.py}): $40$ negative controls and $3$ positive controls (exact count enforced) checking checker-specific diagnostics across witness mutations (including Theorem~\ref{thm:ef1sep}'s intermediate product-15 gap), Lean build warning (\texttt{sorry}), axiom-policy rejections (custom axiom and \texttt{native\_decide}), tactic failures (\texttt{decide} on mutated witness tables), elaborator type mismatch, evaluated arithmetic-expression mismatch (\texttt{1 + 1}), direct Lean C++ reference kernel checks via \texttt{Environment.addDeclCore} (positive acceptance of Theorem~\ref{thm:ratio-gap} and negative \texttt{declTypeMismatch} on Theorem~\ref{thm:teac-alg1}'s proof term), external Rust kernel rejections (defeq/type mismatch, out-of-scope universe failure, unpermitted axiom, NDJSON parser error), and direct invocation of the production NDJSON coverage (omitted export and dotted-component name spoofing) and manifest (including unreadable-directory) gates in \texttt{verify\_all.sh}.
+\end{enumerate}
+
+\section{Computational Complexity, Scope, and Open Directions}
+\label{sec:limits}
+
+Our main theorems establish \emph{existence} and structural compatibility of $\PO$, $\MEF$, and $\PROP$ for satiating submodular goods via complete-allocation $\MNW$, resolving Section~7 Open Problem~\#1 of~\cite{andersen2026aaai}. Regarding Section~7 Open Problem~\#2 of~\cite{andersen2026aaai} (polynomial-time computation of a $\PROP + \PO$ allocation for monotone submodular goods), we show that exact computation is in fact NP-hard already for two agents with monotone submodular valuations under polynomially evaluable succinct valuations (or value-oracle access).
+
+\begin{proposition}[Simple Max-Cut Reduction: Exact $\PROP + \PO$ Computation is NP-Hard]
+\label{prop:maxcut}
+Let $G = (V, E)$ be a finite simple graph on $d = |V|$ vertices, let $M = V \sqcup I$ consist of $m = 2d + 2$ indivisible goods ($d$ vertex goods and $d + 2$ isolated goods), and set $C \coloneqq |E| + 1$. Over any linearly ordered field~$\K$, define valuations for $n = 2$ agents by
+\[
+v_1(S) \coloneqq C|S| + \operatorname{cut}_G(S \cap V), \qquad v_2(S) \coloneqq C|S|,
+\]
+where $\operatorname{cut}_G(U) \coloneqq |\{\{u,w\} \in E : |\{u,w\} \cap U| = 1\}|$. Then:
+\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+    \item Both $v_1$ and $v_2$ are normalized, non-negative, \emph{monotone}, and submodular (hence satiating submodular).
+    \item Every complete allocation $A = (A_1, A_2)$ satisfying $\PROP$ and $\PO$ for $(v_1, v_2)$ satisfies $d \le |A_1| \le d + 2$ and $\operatorname{cut}_G(A_1 \cap V) = \max_{U \subseteq V} \operatorname{cut}_G(U)$.
+\end{enumerate}
+Consequently, under polynomially evaluable succinct valuations (or value-oracle access, since each evaluation of $v_1, v_2$ takes $O(m + |E|)$ time), computing a $\PROP + \PO$ allocation is NP-hard even for two monotone submodular agents.
+\end{proposition}
+\begin{proof}
+(i) Normalization ($v_i(\emptyset)=0$) and non-negativity are immediate. Submodularity of $v_2$ is additivity, and submodularity of $v_1$ follows because the graph cut function $\operatorname{cut}_G$ is a sum of submodular single-edge cut indicators. For monotonicity of $v_1$, if $S \subsetneq T$ then $|T| \ge |S| + 1$, so since $0 \le \operatorname{cut}_G(S \cap V) \le |E| = C - 1$,
+\[
+v_1(S) = C|S| + \operatorname{cut}_G(S \cap V) \le C|S| + C - 1 < C(|S| + 1) \le C|T| \le v_1(T).
+\]
+
+(ii) Because $\operatorname{cut}_G(V) = 0$, both agents have grand-bundle value $v_1(M) = v_2(M) = C(2d+2)$, giving proportional threshold $C(d+1)$. Let $k \coloneqq |A_1|$, so $|A_2| = 2d + 2 - k$.
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+    \item If $k < d$, then adding any single good $g \notin A_1$ yields $|A_1 \cup \{g\}| = k + 1 \le d$ and therefore $v_1(A_1 \cup \{g\}) \le Cd + |E| = C(d+1) - 1 < C(d+1)$, contradicting $\PROP$ for agent~$1$. Hence $k \ge d$.
+    \item If $k > d + 2$, then $|A_2| < d$, so adding any single good $g \notin A_2$ yields $|A_2 \cup \{g\}| \le d$ and $v_2(A_2 \cup \{g\}) \le Cd < C(d+1)$, contradicting $\PROP$ for agent~$2$. Hence $k \le d + 2$.
+\end{itemize}
+Now let $U \subseteq V$ be any vertex subset, and let $r \coloneqq |U| \le d$. Because $d \le k \le d + 2$, we have $0 \le k - r \le d + 2 = |I|$, so we may form a bundle $B_1 \coloneqq U \cup I'$ by adding $k - r$ isolated goods $I' \subseteq I$, and set $B_2 \coloneqq M \setminus B_1$. Then $|B_1| = k = |A_1|$ and $|B_2| = |A_2|$, so $v_2(B_2) = v_2(A_2)$, while $v_1(B_1) = Ck + \operatorname{cut}_G(U)$. If $\operatorname{cut}_G(U) > \operatorname{cut}_G(A_1 \cap V)$, then $B$ strictly Pareto-dominates~$A$, contradicting $\PO$. Thus $A_1 \cap V$ maximizes $\operatorname{cut}_G$. Since Simple Max-Cut is NP-complete~\cite{garey1976}, computing a $\PROP + \PO$ allocation is NP-hard.
+\end{proof}
+
+Two natural directions remain open:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+    \item \textbf{Approximation or restricted subclasses:} Proposition~\ref{prop:maxcut} rules out polynomial-time exact $\PROP + \PO$ algorithms (unless $\mathrm{P}=\mathrm{NP}$) even for two monotone submodular agents under succinct/oracle valuations. For matroid-rank valuations, Benabbou et al.~\cite[Theorem~3.4]{benabbou2021} already gave a polynomial-time algorithm computing an $\EF$ utilitarian-optimal allocation (assigning any remaining zero-marginal goods to unenvied agents yields a complete $\EF + \PO$, hence $\PROP + \PO$, allocation). Identifying polynomial-time approximation schemes for $\PO$ alongside $\PROP$, or further tractable submodular subclasses beyond additive and matroid-rank valuations, remains open.
+    \item \textbf{Normalized signed submodular valuations ($v_i(M) > 0$, or mixed-goods $\PROP$):} Imposing $v_i(\emptyset) = 0$ is necessary: without normalization, the identical unnormalized modular valuation $v(S) = |S| - 3$ on $n=2, m=4$ satisfies $v(M) = 1 > 0$ yet admits no $\PROP$ allocation (some agent receives at most two goods and reaches value at most $0 < 1/2$ after adding one). Under $v_i(\emptyset) = 0$, Proposition~\ref{prop:unconstrained} rules out unconstrained signed submodular valuations and Theorem~\ref{thm:signed} shows that $\MNW$ fails both $\PROP$ and $\MEF$ even when $v_i(M) > 0$. Whether $\PROP$ and $\PO$ remain compatible via a \emph{non-$\MNW$} rule for normalized signed submodular valuations with $v_i(M) > 0$ (or under mixed-goods $\PROP$ allowing item removal) remains open.
+\end{itemize}
+
+\section*{AI-Assisted Research and Verification Disclosure}
+This work was conducted using Ainders Math Lab's AI-assisted mathematical research and formal-verification workflow, incorporating frontier AI models from Google, OpenAI, and Anthropic for literature analysis, exploratory search, proof drafting, Lean~4 formalization, code synthesis, and independent adversarial auditing. All 15 exported main theorems, finite boundary witnesses, and the Simple Max-Cut reduction of Proposition~\ref{prop:maxcut} (Table~\ref{tab:leanmap}) are independently machine-checked by three formal proof kernels (\texttt{Lean~4.36.0}/\texttt{leanchecker}, \texttt{nanoda\_bin}, and \texttt{con-ron}); the monotone XOS enumeration (Remark~\ref{rem:xos}), evaluated Lean-vs-Python consistency across all 11 witness valuation functions, small-graph Max-Cut checks, and exhaustive small-instance checks are verified by deterministic exact-rational arithmetic (\texttt{verify\_examples.py}), while the elementary tightness constructions in Remark~\ref{rem:tight} are proved directly in the paper. The human author (Anders Houlberg) takes full responsibility for the release.
+
+\begin{thebibliography}{14}
+
+\bibitem{andersen2026aaai}
+M.~J.~Andersen, I.~Caragiannis, A.~B.~Ipsen, and A.~S{\o}ltoft.
+Computing approximately proportional allocations of indivisible goods: Beyond additive and monotone valuations.
+In \emph{Proceedings of the 40th AAAI Conference on Artificial Intelligence (AAAI-26)}, Vol.~40, No.~20, pp.~16631--16638, 2026.
+DOI: \texttt{10.1609/aaai.v40i20.38704}.
+
+\bibitem{andersen2025arxiv}
+M.~J.~Andersen, I.~Caragiannis, A.~B.~Ipsen, and A.~S{\o}ltoft.
+Computing approximately proportional allocations of indivisible goods: Beyond additive and monotone valuations.
+Full version, \texttt{arXiv:2508.12453v1 [cs.GT]}, August 2025.
+
+\bibitem{aziz2022}
+H.~Aziz, I.~Caragiannis, A.~Igarashi, and T.~Walsh.
+Fair allocation of indivisible goods and chores.
+\emph{Autonomous Agents and Multi-Agent Systems}, 36(1):3, 2022.
+
+\bibitem{barman2025}
+S.~Barman and P.~Verma.
+Fair division beyond monotone valuations with applications to equitable graph partitioning.
+\texttt{arXiv:2501.14609 [cs.GT]}, 2025.
+
+\bibitem{benabbou2021}
+N.~Benabbou, M.~Chakraborty, A.~Igarashi, and Y.~Zick.
+Finding fair and efficient allocations for matroid rank valuations.
+\emph{ACM Transactions on Economics and Computation}, 9(4):21:1--21:41, 2021.
+
+\bibitem{budish2011}
+E.~Budish.
+The combinatorial assignment problem: Approximate competitive equilibrium from equal incomes.
+\emph{Journal of Political Economy}, 119(6):1061--1103, 2011.
+
+\bibitem{caragiannis2019}
+I.~Caragiannis, D.~Kurokawa, H.~Moulin, A.~D.~Procaccia, N.~Shah, and J.~Wang.
+The unreasonable fairness of maximum Nash welfare.
+\emph{ACM Transactions on Economics and Computation}, 7(3):12:1--12:32, 2019.
+
+\bibitem{chandramouleeswaran2026}
+H.~Chandramouleeswaran and P.~Nimbhorkar.
+Approximate envy-freeness and Pareto optimality beyond additivity.
+\texttt{arXiv:2607.18220 [cs.GT]}, July 2026 (v2, October 2026).
+
+\bibitem{conitzer2017}
+V.~Conitzer, R.~Freeman, and N.~Shah.
+Fair public decision making.
+In \emph{Proceedings of the 18th ACM Conference on Economics and Computation (EC)}, pp.~629--646, 2017.
+
+\bibitem{feige2011}
+U.~Feige, V.~S.~Mirrokni, and J.~Vondr{\'a}k.
+Maximizing non-monotone submodular functions.
+\emph{SIAM Journal on Computing}, 40(4):1133--1153, 2011.
+
+\bibitem{garey1976}
+M.~R.~Garey, D.~S.~Johnson, and L.~Stockmeyer.
+Some simplified NP-complete graph problems.
+\emph{Theoretical Computer Science}, 1(3):237--267, 1976.
+
+\bibitem{krause2014}
+A.~Krause and D.~Golovin.
+Submodular function maximization.
+In \emph{Tractability: Practical Approaches to Hard Problems}, pp.~71--104. Cambridge University Press, 2014.
+
+\bibitem{lehmann2006}
+B.~Lehmann, D.~Lehmann, and N.~Nisan.
+Combinatorial auctions with decreasing marginal utilities.
+\emph{Games and Economic Behavior}, 55(2):270--296, 2006.
+
+\bibitem{mackenzie2026}
+S.~Mackenzie and M.~Suzuki.
+When one good is not enough: EF1 and Pareto optimality are not compatible for submodular valuations.
+\texttt{arXiv:2607.17811 [cs.GT]}, July 2026.
+
+\end{thebibliography}
+
+\end{document}

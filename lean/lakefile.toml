@@ -1,0 +1,18 @@
+name = "satiating_fairness"
+version = "1.0.0"
+description = "Pure Lean 4.36.0 formalization of MNW => PO + MEF1 + PROP1 for satiating submodular goods and sharp boundary witnesses"
+license = "MIT"
+keywords = ["fair-division", "submodular", "satiating-goods", "nash-welfare", "prop1", "mef1", "pareto-optimality", "lean4"]
+defaultTargets = ["SatiatingFairness", "Solution"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "SatiatingFairness"
+
+[[lean_lib]]
+name = "Solution"
+roots = ["Solution"]

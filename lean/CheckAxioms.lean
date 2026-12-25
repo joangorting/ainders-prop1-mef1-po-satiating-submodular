@@ -1,0 +1,17 @@
+import Solution
+
+#print axioms SatiatingFairness.exists_mnw
+#print axioms SatiatingFairness.mnw_is_po
+#print axioms SatiatingFairness.mnw_is_mef1
+#print axioms SatiatingFairness.mef1_implies_prop1
+#print axioms SatiatingFairness.mnw_is_prop1_sharp
+#print axioms SatiatingFairness.mnw_is_prop1
+#print axioms SatiatingFairness.exists_prop1_mef1_po
+#print axioms SatiatingFairness.monotoneClosureMC_spec
+#print axioms SatiatingFairness.monotone_closure_breaks_submodularity
+#print axioms SatiatingFairness.signed_submodular_breaks_mnw_prop1_mef1
+#print axioms SatiatingFairness.unconstrained_signed_submodular_no_prop1
+#print axioms SatiatingFairness.mnw_satiating_breaks_ef1
+#print axioms SatiatingFairness.teac_algorithm1_fails_po_satiating
+#print axioms SatiatingFairness.teac_ratio_step_fails_satiating
+#print axioms SatiatingFairness.prop1_po_recovers_max_cut
